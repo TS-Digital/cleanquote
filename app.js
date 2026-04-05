@@ -1,13 +1,14 @@
 /* =========================================================
    CleanQuote — app.js
    Handles navigation, API calls, and tool logic.
-   Uses NVIDIA NIM API (OpenAI-compatible, direct from browser).
+   Calls /api/generate on the local proxy (server.js),
+   which forwards requests to NVIDIA server-side.
    ========================================================= */
 
 'use strict';
 
-const API_URL   = 'https://integrate.api.nvidia.com/v1/chat/completions';
-const MODEL     = 'meta/llama-3.1-70b-instruct';
+const API_URL   = '/api/generate';
+const MODEL     = 'deepseek-ai/deepseek-v3-1-terminus';
 const API_KEY_STORAGE = 'cleanquote_nvidia_key';
 
 // ─── NAVIGATION ──────────────────────────────────────────
@@ -107,7 +108,7 @@ document.getElementById('api-modal').addEventListener('click', function(e) {
   if (e.target === this) closeApiKeyModal();
 });
 
-// ─── NVIDIA NIM API CALL (streaming, OpenAI-compatible) ──
+// ─── NVIDIA NIM API CALL (non-streaming) ─────────────────
 
 async function streamClaude({ systemPrompt, userPrompt, outputEl, onDone }) {
   const apiKey = getApiKey();
@@ -118,18 +119,17 @@ async function streamClaude({ systemPrompt, userPrompt, outputEl, onDone }) {
   }
 
   outputEl.textContent = '';
-  outputEl.classList.add('streaming');
 
   const response = await fetch(API_URL, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'Authorization': 'Bearer ' + apiKey,
     },
     body: JSON.stringify({
+      apiKey,       // stripped by the proxy; never forwarded to NVIDIA
       model: MODEL,
-      max_tokens: 2048,
-      stream: true,
+      max_tokens: 1024,
+      stream: false,
       messages: [
         { role: 'system', content: systemPrompt },
         { role: 'user',   content: userPrompt   }
@@ -148,37 +148,13 @@ async function streamClaude({ systemPrompt, userPrompt, outputEl, onDone }) {
     throw new Error(errMsg);
   }
 
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
+  const data = await response.json();
+  const text = data.choices?.[0]?.message?.content ?? '';
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
+  if (!text) throw new Error('No content in API response. Check server console for details.');
 
-    buffer += decoder.decode(value, { stream: true });
-    const lines = buffer.split('\n');
-    buffer = lines.pop(); // keep incomplete last line
-
-    for (const line of lines) {
-      if (!line.startsWith('data: ')) continue;
-      const data = line.slice(6).trim();
-      if (data === '[DONE]') break;
-
-      try {
-        const parsed = JSON.parse(data);
-        const token = parsed.choices?.[0]?.delta?.content;
-        if (token) {
-          outputEl.textContent += token;
-          // Auto-scroll result panel
-          outputEl.scrollTop = outputEl.scrollHeight;
-        }
-      } catch {}
-    }
-  }
-
-  outputEl.classList.remove('streaming');
-  if (onDone) onDone(outputEl.textContent);
+  outputEl.textContent = text;
+  if (onDone) onDone(text);
 }
 
 // ─── COPY TO CLIPBOARD ───────────────────────────────────

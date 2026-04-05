@@ -1,0 +1,13 @@
+{
+  "name": "cleanquote",
+  "version": "1.0.0",
+  "description": "CleanQuote local proxy server for UK cleaning businesses",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "node-fetch": "^2.7.0"
+  }
+}

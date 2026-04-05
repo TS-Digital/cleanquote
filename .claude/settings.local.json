@@ -2,7 +2,8 @@
   "permissions": {
     "allow": [
       "Skill(claude-api)",
-      "Bash(ls:*)"
+      "Bash(ls:*)",
+      "Read(//c/Users/User/cleanquote/**)"
     ]
   }
 }
